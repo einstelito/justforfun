@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0}</style>
+<title>Five-horse mile JS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A horse race game with five colored horses running one mile around an oval dirt track, with a start line and a finish line. Up to five players each pick a horse and a stake, then watch the race run live. Start and Restart buttons; restarting clears all bets. Racing simulation is written in plain JavaScript. Also called a horse racing betting game or derby simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+  /* Layout: controls bar, wide track canvas, then betting slips beside the live race board. */
+  :root {
+    --bg: #e8eee9;
+    --surface: #f7faf6;
+    --ink: #12201a;
+    --muted: #4d6056;
+    --line: #c8d4ca;
+    --chip: #dde6df;
+    --accent: #1c6b45;
+    --accent-ink: #ffffff;
+    --win: #166a39;
+    --lose: #a5302b;
+    --focus: #0b5fd6;
+    --font-display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1511; --surface: #16211b; --ink: #e8f0ea; --muted: #9db2a5;
+      --line: #2a3b32; --chip: #213128; --accent: #4cc38a; --accent-ink: #05170e;
+      --win: #67d795; --lose: #ff8f86; --focus: #7db3ff;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1511; --surface: #16211b; --ink: #e8f0ea; --muted: #9db2a5;
+    --line: #2a3b32; --chip: #213128; --accent: #4cc38a; --accent-ink: #05170e;
+    --win: #67d795; --lose: #ff8f86; --focus: #7db3ff;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: var(--font-body); font-size: 15px; line-height: 1.45;
+    padding-block: 20px 40px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 16px; }
+  button, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  .top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
+  h1 { font-family: var(--font-display); font-weight: 700; font-size: 2.4rem; line-height: 1; margin: 0; letter-spacing: .01em; text-transform: uppercase; }
+  .sub { margin: 6px 0 0; color: var(--muted); max-width: 46ch; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn {
+    border: 1.5px solid var(--line); background: var(--surface); border-radius: 8px;
+    padding: 10px 18px; font-weight: 600; cursor: pointer; min-height: 44px;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .seg button { border: 0; background: transparent; padding: 10px 12px; min-height: 44px; cursor: pointer; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+  .stage { background: #2f6b40; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+  canvas { display: block; width: 100%; aspect-ratio: 960 / 540; }
+  .status { margin: 0; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-weight: 500; min-height: 44px; display: flex; align-items: center; }
+
+  .cols { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 900px) { .cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+  h2 { font-family: var(--font-display); font-size: 1.35rem; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 4px; font-weight: 700; }
+  .hint { margin: 0 0 12px; color: var(--muted); font-size: .9rem; }
+
+  .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 700; font-size: .85rem; flex: none; border: 2px solid rgba(0,0,0,.28); }
+
+  .slips { display: grid; gap: 10px; }
+  .slip { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+  .slip-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .slip-head strong { font-family: var(--font-display); font-size: 1.15rem; letter-spacing: .03em; text-transform: uppercase; }
+  .stake { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .9rem; }
+  .stake select { border: 1.5px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 8px; min-height: 34px; }
+  .picks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .pick {
+    border: 1.5px solid var(--line); background: var(--surface); border-radius: 8px; cursor: pointer;
+    padding: 6px 2px; display: grid; justify-items: center; gap: 3px; min-height: 58px;
+  }
+  .pick .odds { font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pick[aria-pressed="true"] { border-color: var(--ink); background: var(--chip); box-shadow: inset 0 0 0 1px var(--ink); }
+  .pick:disabled { cursor: not-allowed; opacity: .6; }
+  .pick[aria-pressed="true"]:disabled { opacity: 1; }
+  .slip-note { margin: 0; font-size: .9rem; color: var(--muted); min-height: 1.3em; }
+  .slip-note.win { color: var(--win); font-weight: 600; }
+  .slip-note.lose { color: var(--lose); font-weight: 600; }
+
+  .board { display: grid; gap: 8px; }
+  .row { display: grid; grid-template-columns: 28px 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+  .row.win { border-color: var(--win); box-shadow: inset 0 0 0 1px var(--win); }
+  .place { font-family: var(--font-display); font-weight: 700; font-size: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+  .hname { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-weight: 600; }
+  .bettors { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  .chip { background: var(--chip); border-radius: 4px; padding: 0 6px; font-size: .75rem; font-weight: 600; }
+  .bar { height: 6px; border-radius: 3px; background: var(--chip); margin-top: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 3px; }
+  .stat { text-align: right; font-variant-numeric: tabular-nums; font-size: .88rem; color: var(--muted); white-space: nowrap; }
+  .stat b { display: block; color: var(--ink); font-size: .95rem; }
+  .err { color: var(--lose); font-weight: 600; }
+  .src { color: var(--muted); font-size: .85rem; margin: 0; }
+  @media (max-width: 480px) { h1 { font-size: 2rem; } .row { grid-template-columns: 24px 26px minmax(0, 1fr); } .stat { grid-column: 3; text-align: left; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Five-horse mile</h1>
+      <p class="sub">One mile, eight furlongs, on a 1&frac14;-mile oval. Pick a horse for each player, then start the race.</p>
+    </div>
+    <div class="controls">
+      <button id="startBtn" class="btn primary" type="button">Start race</button>
+      <button id="restartBtn" class="btn" type="button">Restart</button>
+      <div class="seg" role="group" aria-label="Playback speed">
+        <button type="button" data-speed="2" aria-pressed="false">&times;2</button>
+        <button type="button" data-speed="4" aria-pressed="true">&times;4</button>
+        <button type="button" data-speed="8" aria-pressed="false">&times;8</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="stage"><canvas id="track" role="img" aria-label="Top view of an oval dirt track with five horses racing one mile from the start line to the checkered finish line"></canvas></section>
+  <p id="status" class="status" role="status" aria-live="polite">Loading the race&hellip;</p>
+
+  <div class="cols">
+    <section class="panel" aria-labelledby="betH">
+      <h2 id="betH">Betting slips</h2>
+      <p class="hint">Win bets only. Payout is stake &times; odds. Odds come from 700 trial races run by the race engine for this field.</p>
+      <div id="slips" class="slips"></div>
+    </section>
+    <section class="panel" aria-labelledby="boardH">
+      <h2 id="boardH">Race board</h2>
+      <p class="hint">Live running order, speed and distance to the wire. Bettors on each horse show beside its name.</p>
+      <div id="board" class="board"></div>
+    </section>
+  </div>
+  <p class="src">Race physics, odds and finishing order come from a JavaScript engine in this file. The page draws the track and handles the bets.</p>
+</div>
+
+<script>
+// Horse race engine in plain JavaScript (same model as the former race.cpp).
+// One mile = 1609.344 m. Each horse has hidden traits (speed, stamina, running
+// style) plus per-race form and random fluctuation. Odds come from a Monte Carlo
+// run of the same model.
+const W = (() => {
+  const N = 5, MILE = 1609.344, RUNOUT = 160, MC_RUNS = 700;
+  const RACE_H = 0.025, RACE_SH = Math.sqrt(RACE_H);
+  const MC_H = 0.1, MC_SH = Math.sqrt(MC_H);
+
+  class Rng {
+    constructor() { this.s = 1; }
+    seed(v) {
+      this.s = (Math.imul(v >>> 0, 2654435761) ^ 0x9E3779B9) >>> 0;
+      if (!this.s) this.s = 1;
+      for (let i = 0; i < 8; i++) this.next();
+    }
+    next() {                                   // xorshift32
+      let s = this.s;
+      s = (s ^ (s << 13)) >>> 0;
+      s = (s ^ (s >>> 17)) >>> 0;
+      s = (s ^ (s << 5)) >>> 0;
+      this.s = s; return s;
+    }
+    uni() { return (this.next() >>> 8) / 16777216; }
+    gauss() { return (this.uni() + this.uni() + this.uni() + this.uni() - 2) * 1.7320508; }
+  }
+
+  const traits = Array.from({ length: N }, () => ({ speed: 0, stamina: 1, style: 0 })); // style: -1 front runner .. +1 closer
+  const winProb = new Array(N).fill(0), oddsArr = new Array(N).fill(0);
+  const makeSim = () => ({ h: Array.from({ length: N }, () => ({})), t: 0, rng: new Rng(), nfin: 0, first: -1 });
+  const race = makeSim(), mc = makeSim();
+  let accum = 0;
+
+  function resetSim(s, seed) {
+    s.rng.seed(seed); s.t = 0; s.nfin = 0; s.first = -1;
+    for (const x of s.h) {
+      x.pos = 0; x.vel = 0; x.slow = 0; x.fast = 0;
+      x.form = s.rng.gauss() * 0.013;          // day-of-race form
+      x.energy = 1; x.ftime = 0; x.done = 0;
+    }
+  }
+
+  function stepSim(s, h, sh) {
+    s.t += h;
+    for (let i = 0; i < N; i++) {
+      const x = s.h[i], tr = traits[i];
+      x.slow += -0.12 * x.slow * h + 0.0039 * sh * s.rng.gauss();
+      x.fast += -1.0 * x.fast * h + 0.0212 * sh * s.rng.gauss();
+
+      if (x.done) {                            // pulling up after the line
+        x.vel += (2.5 - x.vel) * (h / 1.5);
+        x.pos += x.vel * h;
+        if (x.pos > MILE + RUNOUT) { x.pos = MILE + RUNOUT; x.vel = 0; }
+        continue;
+      }
+      const frac = x.pos / MILE;
+      // front runners go out hard and fade; closers save it for the stretch
+      const pace = frac < 0.5 ? -tr.style * 0.030 * (1 - frac * 2) : tr.style * 0.035 * (frac * 2 - 1);
+      const en = x.energy > 0 ? x.energy : 0;
+      const tired = x.energy < 0.25 ? 0.92 + 0.32 * en : 1;
+      const target = tr.speed * (1 + x.form + x.slow + x.fast + pace) * tired;
+
+      x.vel += (target - x.vel) * (h * 2.5);
+      if (x.vel < 0) x.vel = 0;
+      const r = x.vel / 15;
+      x.energy -= 0.0072 * r * r * r / tr.stamina * h;
+
+      const np = x.pos + x.vel * h;
+      if (np >= MILE) {
+        x.ftime = s.t - (np - MILE) / Math.max(x.vel, 0.1);
+        x.done = 1; s.nfin++;
+        if (s.first < 0 || x.ftime < s.h[s.first].ftime) s.first = i;
+      }
+      x.pos = np;
+    }
+  }
+
+  return {
+    // New field: draws traits, prices the odds, resets the race.
+    race_init(seed) {
+      seed >>>= 0;
+      const m = new Rng(); m.seed(seed);
+      for (const t of traits) {
+        t.speed = 16.4 + (m.uni() - 0.5) * 0.36;
+        t.stamina = 0.90 + m.uni() * 0.20;
+        t.style = m.uni() * 2 - 1;
+      }
+      const wins = new Array(N).fill(0);
+      for (let k = 0; k < MC_RUNS; k++) {
+        resetSim(mc, (Math.imul(seed, 31) + Math.imul(k, 7919) + 17) >>> 0);
+        while (mc.first < 0) stepSim(mc, MC_H, MC_SH);
+        wins[mc.first]++;
+      }
+      for (let i = 0; i < N; i++) {
+        const p = Math.max(wins[i], 4) / MC_RUNS;                 // floor at ~0.6%
+        winProb[i] = p;
+        const o = Math.min(40, Math.max(1.2, 0.90 / p));           // 10% house edge
+        oddsArr[i] = Math.round(o * 10) / 10;
+      }
+      resetSim(race, (seed ^ 0xA5A5A5A5) >>> 0);
+      accum = 0;
+    },
+    race_advance(dt) {                          // dt seconds of simulated time
+      accum += dt;
+      while (accum >= RACE_H) { stepSim(race, RACE_H, RACE_SH); accum -= RACE_H; }
+    },
+    race_time: () => race.t,
+    race_finished: () => race.nfin,
+    race_done: () => race.nfin >= N,
+    race_winner: () => race.first,
+    horse_pos: i => race.h[i].pos,
+    horse_speed: i => race.h[i].vel,
+    horse_done: i => race.h[i].done,
+    horse_ftime: i => race.h[i].ftime,
+    horse_odds: i => oddsArr[i],
+    horse_prob: i => winProb[i],
+    horse_place(i) {                            // current running order, 1 = leading
+      const a = race.h[i]; let p = 1;
+      for (let j = 0; j < N; j++) {
+        if (j === i) continue;
+        const b = race.h[j];
+        const ahead = a.done && b.done ? b.ftime < a.ftime : b.done ? true : a.done ? false : b.pos > a.pos;
+        if (ahead) p++;
+      }
+      return p;
+    }
+  };
+})();
+
+
+const HORSES = [
+  { name: "Crimson Comet", color: "#e5383b", ink: "#fff" },
+  { name: "Blue Thunder",  color: "#2b6cdf", ink: "#fff" },
+  { name: "Emerald Dash",  color: "#1f9d55", ink: "#fff" },
+  { name: "Golden Gale",   color: "#f2b705", ink: "#1a1300" },
+  { name: "Violet Storm",  color: "#8a3ffc", ink: "#fff" }
+];
+const N = 5, PLAYERS = 5, STAKES = [5, 10, 25, 50, 100];
+const MILE = 1609.344, LAP = MILE * 1.25, FURLONG = 201.168;
+
+// Track geometry (logical 960 x 540 canvas)
+const CW = 960, CH = 540, CX = 480, CY = 270, HALF = 200;
+const R_IN = 84, LANE_W = 22, R_OUT = R_IN + LANE_W * 5;          // 84..194
+const laneR = k => R_IN + LANE_W * (k + 0.5);
+const FINISH_S = 240;                                              // arc distance of the finish line from the bottom-left corner
+
+
+let state = "betting";            // betting | racing | finished
+let speed = 4;
+let bets = Array.from({ length: PLAYERS }, () => null);
+let winner = -1;
+let settled = false;
+
+const $ = id => document.getElementById(id);
+const canvas = $("track"), ctx = canvas.getContext("2d");
+const statusEl = $("status");
+
+/* ---------- path around the oval ---------- */
+function lanePoint(r, s) {
+  const P = 2 * 2 * HALF + 2 * Math.PI * r;
+  s = ((s % P) + P) % P;
+  const half = 2 * HALF, arc = Math.PI * r;
+  let x, y, tx, ty, th;
+  if (s < half) { x = CX - HALF + s; y = CY + r; tx = 1; ty = 0; }
+  else if (s < half + arc) {
+    th = Math.PI / 2 - (s - half) / r;
+    x = CX + HALF + r * Math.cos(th); y = CY + r * Math.sin(th);
+    tx = Math.sin(th); ty = -Math.cos(th);
+  } else if (s < 2 * half + arc) { x = CX + HALF - (s - half - arc); y = CY - r; tx = -1; ty = 0; }
+  else {
+    th = -Math.PI / 2 - (s - 2 * half - arc) / r;
+    x = CX - HALF + r * Math.cos(th); y = CY + r * Math.sin(th);
+    tx = Math.sin(th); ty = -Math.cos(th);
+  }
+  return { x, y, a: Math.atan2(ty, tx) };
+}
+const perim = r => 4 * HALF + 2 * Math.PI * r;
+// pos = metres run from the start line; the finish line is at pos = MILE
+function onTrack(r, pos) { return lanePoint(r, FINISH_S + ((pos - MILE) / LAP) * perim(r)); }
+
+/* ---------- static track layer ---------- */
+let bg = null;
+function stadiumPath(c, r) {
+  c.beginPath();
+  c.moveTo(CX - HALF, CY + r);
+  c.lineTo(CX + HALF, CY + r);
+  c.arc(CX + HALF, CY, r, Math.PI / 2, -Math.PI / 2, true);
+  c.lineTo(CX - HALF, CY - r);
+  c.arc(CX - HALF, CY, r, -Math.PI / 2, -1.5 * Math.PI, true);
+  c.closePath();
+}
+function buildTrack(c) {
+  c.fillStyle = "#2f6b40"; c.fillRect(0, 0, CW, CH);
+  for (let x = 0; x < CW; x += 60) { c.fillStyle = "rgba(255,255,255,.035)"; c.fillRect(x, 0, 30, CH); }
+  // dirt
+  stadiumPath(c, R_OUT); c.fillStyle = "#c79d6d"; c.fill();
+  // infield
+  stadiumPath(c, R_IN); c.fillStyle = "#2f6b40"; c.fill();
+  c.save(); stadiumPath(c, R_IN); c.clip();
+  for (let x = 0; x < CW; x += 60) { c.fillStyle = "rgba(255,255,255,.04)"; c.fillRect(x, 0, 30, CH); }
+  c.restore();
+  // lane lines
+  c.lineWidth = 1; c.strokeStyle = "rgba(255,255,255,.35)"; c.setLineDash([6, 8]);
+  for (let k = 1; k < 5; k++) { stadiumPath(c, R_IN + LANE_W * k); c.stroke(); }
+  c.setLineDash([]);
+  // rails
+  c.strokeStyle = "#f4f4ef"; c.lineWidth = 3;
+  stadiumPath(c, R_IN); c.stroke(); stadiumPath(c, R_OUT); c.stroke();
+
+  // furlong ticks and quarter-mile labels
+  c.font = "600 11px Inter, system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+  for (let m = 1; m <= 7; m++) {
+    const a = onTrack(R_IN, m * FURLONG), b = onTrack(R_OUT, m * FURLONG);
+    c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    if (m % 2 === 0) {
+      const o = onTrack(R_OUT + 16, m * FURLONG);
+      c.fillStyle = "#f4f4ef"; c.fillText({ 2: "¼ mi", 4: "½ mi", 6: "¾ mi" }[m], o.x, o.y);
+    }
+  }
+  // start line
+  const s0 = onTrack(R_IN, 0), s1 = onTrack(R_OUT, 0);
+  c.strokeStyle = "#35e0a1"; c.lineWidth = 5;
+  c.beginPath(); c.moveTo(s0.x, s0.y); c.lineTo(s1.x, s1.y); c.stroke();
+  const sl = onTrack(R_OUT + 34, 0);
+  c.font = "700 14px 'Barlow Condensed', Impact, sans-serif"; c.fillStyle = "#35e0a1";
+  c.fillText("START", sl.x, sl.y);
+  // finish line (checkered)
+  const fx = CX - HALF + FINISH_S, sq = (R_OUT - R_IN) / 20;
+  for (let i = 0; i < 20; i++) for (let j = 0; j < 2; j++) {
+    c.fillStyle = (i + j) % 2 ? "#111" : "#fff";
+    c.fillRect(fx - 5 + j * 5, CY + R_IN + i * sq, 5, sq);
+  }
+  c.font = "700 14px 'Barlow Condensed', Impact, sans-serif"; c.fillStyle = "#fff";
+  c.fillText("FINISH", fx, CY + R_OUT + 20);
+}
+function fitCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(280, canvas.clientWidth);
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(w * CH / CW * dpr);
+  bg = document.createElement("canvas"); bg.width = canvas.width; bg.height = canvas.height;
+  const c = bg.getContext("2d"); c.scale(canvas.width / CW, canvas.width / CW);
+  buildTrack(c);
+}
+
+/* ---------- drawing the horses ---------- */
+function drawHorse(i, t) {
+  const pos = W.horse_pos(i), p = onTrack(laneR(i), pos), h = HORSES[i];
+  const gallop = W.horse_speed(i) > 0.5 ? pos * 0.5 : 0, sw = Math.sin(gallop);
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
+  ctx.lineCap = "round"; ctx.strokeStyle = "rgba(20,12,4,.75)"; ctx.lineWidth = 2;
+  // legs
+  for (const [lx, d] of [[6, 1], [-7, -1]]) {
+    ctx.beginPath(); ctx.moveTo(lx, -4); ctx.lineTo(lx + sw * 3.5 * d, -8.5);
+    ctx.moveTo(lx, 4); ctx.lineTo(lx - sw * 3.5 * d, 8.5); ctx.stroke();
+  }
+  // tail
+  ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(-16, sw * 2); ctx.stroke();
+  ctx.fillStyle = h.color; ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 1.2;
+  // neck and head
+  ctx.beginPath(); ctx.ellipse(11, 0, 6, 3.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(16, 0, 4.4, 2.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // body
+  ctx.beginPath(); ctx.ellipse(0, 0, 12, 5.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  // number disc stays upright
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 5.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#111"; ctx.font = "700 8px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(String(i + 1), p.x, p.y + 0.5);
+}
+const fmtTime = t => { const m = Math.floor(t / 60); return m + ":" + (t - 60 * m).toFixed(2).padStart(5, "0"); };
+function drawHud() {
+  const bx = CX - 150, by = CY - 52;
+  ctx.fillStyle = "rgba(6,18,12,.72)"; ctx.beginPath(); ctx.roundRect(bx, by, 300, 104, 10); ctx.fill();
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "rgba(255,255,255,.7)";
+  ctx.font = "600 12px Inter, sans-serif"; ctx.fillText("RACE CLOCK", CX, by + 22);
+  ctx.fillStyle = "#fff"; ctx.font = "700 52px 'Barlow Condensed', Impact, sans-serif";
+  ctx.fillText(fmtTime(W.race_time()), CX, by + 68);
+  let lead = 0; for (let i = 0; i < N; i++) if (W.horse_place(i) === 1) lead = i;
+  const togo = Math.max(0, MILE - W.horse_pos(lead)) / FURLONG;
+  ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.font = "500 13px Inter, sans-serif";
+  ctx.fillText(state === "betting" ? "1 mile · 8 furlongs" : togo > 0 ? "Leader: " + togo.toFixed(1) + " furlongs to go" : "Leader has finished", CX, by + 91);
+}
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (bg) ctx.drawImage(bg, 0, 0);
+  const s = canvas.width / CW; ctx.setTransform(s, 0, 0, s, 0, 0);
+  if (!W) return;
+  drawHud();
+  // draw back-to-front so upper (outer-top) horses do not hide lower ones
+  const order = [0, 1, 2, 3, 4].sort((a, b) => onTrack(laneR(a), W.horse_pos(a)).y - onTrack(laneR(b), W.horse_pos(b)).y);
+  for (const i of order) drawHorse(i);
+}
+
+/* ---------- betting UI ---------- */
+const slipsEl = $("slips"), boardEl = $("board");
+const slipRefs = [], rowRefs = [];
+
+function buildSlips() {
+  for (let p = 0; p < PLAYERS; p++) {
+    const el = document.createElement("div"); el.className = "slip";
+    el.innerHTML = `<div class="slip-head"><strong>Player ${p + 1}</strong>
+      <label class="stake">Stake $ <select id="stake${p}" aria-label="Player ${p + 1} stake">${STAKES.map(s => `<option value="${s}"${s === 10 ? " selected" : ""}>${s}</option>`).join("")}</select></label></div>
+      <div class="picks" role="group" aria-label="Player ${p + 1} horse"></div><p class="slip-note"></p>`;
+    const picks = el.querySelector(".picks"), btns = [];
+    HORSES.forEach((h, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "pick"; b.setAttribute("aria-pressed", "false");
+      b.setAttribute("aria-label", `Player ${p + 1} bets on ${i + 1} ${h.name}`);
+      b.innerHTML = `<span class="num" style="background:${h.color};color:${h.ink}">${i + 1}</span><span class="odds"></span>`;
+      b.addEventListener("click", () => {
+        if (state !== "betting") return;
+        bets[p] = bets[p] && bets[p].horse === i ? null : { horse: i, stake: +el.querySelector("select").value };
+        renderBets();
+      });
+      picks.appendChild(b); btns.push(b);
+    });
+    el.querySelector("select").addEventListener("change", e => { if (bets[p]) bets[p].stake = +e.target.value; renderBets(); });
+    slipsEl.appendChild(el); slipRefs.push({ el, btns, note: el.querySelector(".slip-note"), sel: el.querySelector("select") });
+  }
+}
+function buildBoard() {
+  HORSES.forEach((h, i) => {
+    const r = document.createElement("div"); r.className = "row";
+    r.innerHTML = `<div class="place">-</div><span class="num" style="background:${h.color};color:${h.ink}">${i + 1}</span>
+      <div><div class="hname"><span>${h.name}</span><span class="bettors"></span></div><div class="bar"><i style="background:${h.color}"></i></div></div>
+      <div class="stat"><b></b><span></span></div>`;
+    boardEl.appendChild(r);
+    rowRefs.push({ el: r, place: r.querySelector(".place"), bettors: r.querySelector(".bettors"), bar: r.querySelector(".bar i"), top: r.querySelector(".stat b"), sub: r.querySelector(".stat span") });
+  });
+}
+const money = v => "$" + v.toFixed(2);
+function renderBets() {
+  const locked = state !== "betting";
+  slipRefs.forEach((s, p) => {
+    const b = bets[p];
+    s.btns.forEach((btn, i) => {
+      btn.setAttribute("aria-pressed", b && b.horse === i ? "true" : "false");
+      btn.disabled = locked;
+      btn.querySelector(".odds").textContent = W ? "×" + W.horse_odds(i).toFixed(1) : "";
+    });
+    s.sel.disabled = locked;
+    s.note.className = "slip-note";
+    if (!b) s.note.textContent = locked ? "No bet placed." : "Choose a horse to bet on.";
+    else {
+      const o = W.horse_odds(b.horse);
+      if (settled) {
+        const won = b.horse === winner;
+        s.note.className = "slip-note " + (won ? "win" : "lose");
+        s.note.textContent = won ? `Won ${money(b.stake * o)} (profit ${money(b.stake * (o - 1))}) on #${b.horse + 1} ${HORSES[b.horse].name}` : `Lost ${money(b.stake)} on #${b.horse + 1} ${HORSES[b.horse].name}`;
+      } else s.note.textContent = `$${b.stake} on #${b.horse + 1} ${HORSES[b.horse].name} at ×${o.toFixed(1)}, pays ${money(b.stake * o)}`;
+    }
+  });
+  rowRefs.forEach((r, i) => {
+    r.bettors.innerHTML = bets.map((b, p) => b && b.horse === i ? `<span class="chip">P${p + 1}</span>` : "").join("");
+  });
+}
+function renderBoard() {
+  for (let i = 0; i < N; i++) {
+    const r = rowRefs[i], pos = W.horse_pos(i), pl = W.horse_place(i);
+    r.el.style.order = pl; r.el.classList.toggle("win", settled && i === winner);
+    r.place.textContent = state === "betting" ? "-" : pl;
+    r.bar.style.width = Math.min(100, pos / MILE * 100) + "%";
+    const mph = W.horse_speed(i) * 2.23694;
+    if (W.horse_done(i)) { r.top.textContent = fmtTime(W.horse_ftime(i)); r.sub.textContent = "finished"; }
+    else if (state === "betting") { r.top.textContent = "×" + W.horse_odds(i).toFixed(1); r.sub.textContent = Math.round(W.horse_prob(i) * 100) + "% to win"; }
+    else { r.top.textContent = ((MILE - pos) / FURLONG).toFixed(1) + " f to go"; r.sub.textContent = mph.toFixed(1) + " mph"; }
+  }
+}
+
+/* ---------- game flow ---------- */
+function setStatus(t, err) { statusEl.textContent = t; statusEl.classList.toggle("err", !!err); }
+function syncButtons() {
+  $("startBtn").disabled = !W || state !== "betting";
+  $("startBtn").textContent = state === "racing" ? "Racing…" : "Start race";
+}
+function newField() {
+  state = "betting"; winner = -1; settled = false;
+  bets = bets.map(() => null);
+  slipRefs.forEach(s => { s.sel.value = "10"; });
+  W.race_init((Math.random() * 4294967295) >>> 0);
+  syncButtons(); renderBets(); renderBoard();
+  setStatus("New field loaded. Place bets for up to five players, then press Start race.");
+}
+function startRace() {
+  if (state !== "betting") return;
+  state = "racing"; syncButtons(); renderBets();
+  const n = bets.filter(Boolean).length;
+  setStatus(`They're off! ${n ? n + " bet" + (n > 1 ? "s" : "") + " locked in." : "No bets were placed."}`);
+}
+let last = 0;
+function frame(ts) {
+  const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
+  if (W && state === "racing") {
+    W.race_advance(dt * speed);
+    if (!settled && W.race_finished() > 0) {
+      winner = W.race_winner(); settled = true;
+      setStatus(`Winner: #${winner + 1} ${HORSES[winner].name} in ${fmtTime(W.horse_ftime(winner))}. Bets settled.`);
+      renderBets();
+    }
+    if (W.race_done()) { state = "finished"; syncButtons();
+      setStatus(`Winner: #${winner + 1} ${HORSES[winner].name} in ${fmtTime(W.horse_ftime(winner))}. All horses are home. Press Restart for a new field and fresh bets.`); }
+  }
+  if (W) renderBoard();
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function boot() {
+  buildSlips(); buildBoard(); fitCanvas();
+  new ResizeObserver(() => { fitCanvas(); }).observe(canvas);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitCanvas);
+  $("startBtn").addEventListener("click", startRace);
+  $("restartBtn").addEventListener("click", () => { if (W) newField(); });
+  document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+    speed = +b.dataset.speed; document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  }));
+  syncButtons(); requestAnimationFrame(frame);
+  newField();
+}
+boot();
+</script>

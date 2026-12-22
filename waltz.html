@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Earth and Moon Waltz</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: a night-sky panel holding the ASCII pair, title above it, controls and a live moon readout below. */
+:root {
+  --bg: #070a16;
+  --panel: #0b1022;
+  --fg: #d9def0;
+  --muted: #8791b3;
+  --accent: #ffb454;
+  --line: #1b2342;
+  --font-display: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, 'Courier New', monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-display);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px;
+}
+.wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+h1 { margin: 0; font-size: clamp(1.6rem, 4.5vw, 2.4rem); line-height: 1.1; letter-spacing: -0.015em; text-wrap: balance; }
+.sub { margin: 0; color: var(--muted); font-size: 1rem; line-height: 1.5; max-width: 62ch; text-wrap: pretty; }
+.stage {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  min-width: 0;
+}
+#sky {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+  white-space: pre;
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  user-select: none;
+}
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+button {
+  font: 700 0.95rem var(--font-display);
+  color: var(--bg);
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  padding: 9px 18px;
+  min-width: 92px;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.08); }
+button:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+.speed { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.9rem; }
+.speed input { accent-color: var(--accent); width: 160px; max-width: 40vw; }
+.speed output { font-family: var(--font-mono); color: var(--fg); min-width: 3.2em; font-variant-numeric: tabular-nums; }
+dl.stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+dl.stats div { min-width: 0; }
+dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 4px; }
+dd { margin: 0; font-family: var(--font-mono); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.note { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.5; max-width: 70ch; }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Earth and Moon Waltz</h1>
+    <p class="sub">A dance in three-quarter time, drawn in plain ASCII. The Moon circles the shared centre of mass while Earth spins, sways and answers every step.</p>
+  </header>
+
+  <div class="stage" id="stage">
+    <pre id="sky" role="img" aria-label="Animated ASCII art of Earth and the Moon dancing around each other"></pre>
+  </div>
+
+  <div class="controls">
+    <button id="playBtn" type="button">Pause</button>
+    <label class="speed" for="speed">Tempo
+      <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1">
+      <output id="speedOut" for="speed">1.0x</output>
+    </label>
+  </div>
+
+  <dl class="stats">
+    <div><dt>Moon phase</dt><dd id="phaseName">-</dd></div>
+    <div><dt>Moon lit</dt><dd id="litPct">-</dd></div>
+    <div><dt>Lunar day</dt><dd id="dayNo">-</dd></div>
+  </dl>
+
+  <p class="note">Earth is drawn about four times lighter than life relative to the Moon's pull, so you can see it wobble around the barycentre. In reality that point sits inside Earth, about 4,670 km from its centre.</p>
+</div>
+
+<script>
+(function () {
+  var COLS_WIDE = 88, COLS_NARROW = 60, ROWS = 34;
+  var sky = document.getElementById('sky');
+  var stage = document.getElementById('stage');
+  var playBtn = document.getElementById('playBtn');
+  var speedEl = document.getElementById('speed');
+  var speedOut = document.getElementById('speedOut');
+  var elPhase = document.getElementById('phaseName');
+  var elLit = document.getElementById('litPct');
+  var elDay = document.getElementById('dayNo');
+
+  /* ---------- palette: material colours in 6 brightness levels ---------- */
+  var MATS = [
+    [64, 140, 255],  /* 0 ocean */
+    [96, 196, 108],  /* 1 land */
+    [214, 170, 92],  /* 2 dry land */
+    [236, 242, 255], /* 3 cloud and ice */
+    [206, 203, 192], /* 4 moon */
+    [150, 165, 205], /* 5 star */
+    [52, 66, 112],   /* 6 orbit path */
+    [255, 244, 214]  /* 7 bright star */
+  ];
+  var DARK = [9, 13, 30];
+  var RAMP = [
+    ['.', '.', ':', '~', '~', '='],
+    ['.', ':', '+', '#', '%', '@'],
+    ['.', ':', '=', '#', '%', '@'],
+    ['.', ':', 'o', 'O', '8', '@'],
+    ['.', ':', '-', '=', '+', '#'],
+    ['.', '.', '.', '+', '+', '+'],
+    ['.', '.', '.', '.', '.', '.'],
+    ['*', '*', '*', '*', '*', '*']
+  ];
+  (function buildPalette() {
+    var css = [];
+    MATS.forEach(function (c, m) {
+      for (var l = 0; l < 6; l++) {
+        var k = 0.2 + 0.8 * l / 5;
+        var rgb = c.map(function (v, i) { return Math.round(DARK[i] + (v - DARK[i]) * k); });
+        css.push('.c' + (m * 6 + l) + '{color:rgb(' + rgb.join(',') + ')}');
+      }
+    });
+    var st = document.createElement('style');
+    st.textContent = css.join('');
+    document.head.appendChild(st);
+  })();
+
+  /* ---------- math helpers ---------- */
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function norm(v) { var l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }
+  function ang(lat1, lon1, lat2, lon2) {
+    return Math.acos(clamp(Math.sin(lat1) * Math.sin(lat2) + Math.cos(lat1) * Math.cos(lat2) * Math.cos(lon1 - lon2), -1, 1));
+  }
+  var D2R = Math.PI / 180;
+  var LIGHT = norm([-0.72, 0.22, 0.66]);
+
+  /* ---------- Earth continents ---------- */
+  var BLOBS = [
+    [45, -100, 34], [20, -102, 14], [-14, -60, 28], [72, -40, 15], [50, 15, 15], [5, 20, 33],
+    [56, 85, 40], [22, 78, 16], [-25, 135, 19], [0, 115, 11], [60, 100, 25]
+  ].map(function (b) {
+    var lat = b[0] * D2R;
+    return { lat: lat, lon: b[1] * D2R, r: b[2] * D2R, sl: Math.sin(lat), cl: Math.cos(lat) };
+  });
+  function landVal(lat, lon) {
+    var v = 0, sl = Math.sin(lat), cl = Math.cos(lat);
+    for (var i = 0; i < BLOBS.length; i++) {
+      var b = BLOBS[i];
+      var c = Math.acos(clamp(sl * b.sl + cl * b.cl * Math.cos(lon - b.lon), -1, 1));
+      var q = 1 - c / b.r;
+      if (q > 0) v += q;
+    }
+    return v + Math.sin(lat * 9 + 1.3) * Math.sin(lon * 7 + 0.4) * 0.18 + Math.sin(lon * 13 + lat * 5) * 0.08;
+  }
+
+  /* ---------- Moon surface ---------- */
+  var MARIA = [[0.35, -0.5, 0.6], [-0.05, 0.45, 0.45], [0.55, 0.95, 0.35], [-0.4, -0.2, 0.35]];
+  var CRATERS = [[-0.9, 0.1, 0.18], [0.7, -1.0, 0.14], [-0.3, 1.3, 0.16], [0.2, 0.1, 0.12], [-0.6, -1.1, 0.15], [0.95, 0.4, 0.13]];
+  function moonFactor(lat, lon) {
+    var f = 1, i, d;
+    for (i = 0; i < MARIA.length; i++) {
+      var m = MARIA[i];
+      d = ang(lat, lon, m[0], m[1]);
+      f *= 1 - 0.4 * clamp((m[2] - d) / (m[2] * 0.4), 0, 1);
+    }
+    for (i = 0; i < CRATERS.length; i++) {
+      var c = CRATERS[i];
+      d = ang(lat, lon, c[0], c[1]);
+      if (d < c[2] * 0.75) f *= 0.7; else if (d < c[2]) f *= 1.25;
+    }
+    return f;
+  }
+
+  /* ---------- scene sizing ---------- */
+  var cols = COLS_WIDE, a = 0.6, unit = 1;
+  var stars = [], pathMask = null;
+  var seed = 7;
+  function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+
+  function orbitGeometry() {
+    var dBody = 22 * unit;
+    return { tilt: 0.5, mr: dBody * 0.8, er: dBody * 0.2 };
+  }
+
+  function fit() {
+    var W = Math.max(200, stage.clientWidth - 24);
+    cols = W < 520 ? COLS_NARROW : COLS_WIDE;
+    var ff = getComputedStyle(sky).fontFamily;
+    var cv = document.createElement('canvas').getContext('2d');
+    cv.font = '100px ' + ff;
+    a = cv.measureText('M').width / 100;
+    if (!a || a < 0.3 || a > 1) a = 0.6;
+    var fs = clamp(W / (cols * a), 5, 15);
+    sky.style.fontSize = fs + 'px';
+    unit = Math.min((cols * a / 2) / 26, (ROWS / 2) / 17);
+
+    seed = 7;
+    stars = [];
+    var count = Math.round(cols * ROWS / 42);
+    for (var s = 0; s < count; s++) {
+      stars.push({ idx: Math.floor(rnd() * cols * ROWS), ph: rnd() * 6.28, sp: 0.8 + rnd() * 2.2 });
+    }
+
+    pathMask = new Uint8Array(cols * ROWS);
+    var g = orbitGeometry();
+    for (var u = 0; u < 220; u++) {
+      var th = u / 220 * Math.PI * 2;
+      var x = g.mr * Math.cos(th), y = g.mr * Math.sin(th) * Math.sin(g.tilt);
+      var i = Math.round(x / a + (cols - 1) / 2), j = Math.round((ROWS - 1) / 2 - y);
+      if (i >= 0 && i < cols && j >= 0 && j < ROWS) pathMask[j * cols + i] = 1;
+    }
+  }
+
+  /* ---------- render one frame ---------- */
+  var lastPhase = '', lastLit = '', lastDay = '';
+  function render(T) {
+    var g = orbitGeometry();
+    var Re = 6.2 * unit, Rm = 1.7 * unit;
+    var th = T;
+    var sw = Math.sin(3 * th);
+    var st = Math.sin(g.tilt), ct = Math.cos(g.tilt);
+    var mx = g.mr * Math.cos(th);
+    var my = g.mr * Math.sin(th) * st + 0.5 * unit * sw;
+    var mz = g.mr * Math.sin(th) * ct;
+    var ex = -g.er * Math.cos(th);
+    var ey = -g.er * Math.sin(th) * st + 0.9 * unit * Math.sin(3 * th + 1);
+    var ez = -g.er * Math.sin(th) * ct;
+    var tau = 0.41 + 0.1 * Math.sin(th * 1.5);
+    var cT = Math.cos(tau), sT = Math.sin(tau);
+    var spin = th * 4;
+    var cx = (cols - 1) / 2, cy = (ROWS - 1) / 2;
+
+    var N = cols * ROWS;
+    var cls = new Int16Array(N).fill(-1);
+    var chs = new Array(N);
+
+    for (var j = 0; j < ROWS; j++) {
+      var y = cy - j;
+      for (var i = 0; i < cols; i++) {
+        var x = (i - cx) * a;
+        var idx = j * cols + i;
+        var zE = -1e9, zM = -1e9, nE = null, nM = null;
+
+        var dx = x - ex, dy = y - ey, d2 = dx * dx + dy * dy;
+        if (d2 < Re * Re) {
+          var dz = Math.sqrt(Re * Re - d2);
+          zE = ez + dz;
+          nE = [dx / Re, dy / Re, dz / Re];
+        }
+        dx = x - mx; dy = y - my; d2 = dx * dx + dy * dy;
+        if (d2 < Rm * Rm) {
+          var dz2 = Math.sqrt(Rm * Rm - d2);
+          zM = mz + dz2;
+          nM = [dx / Rm, dy / Rm, dz2 / Rm];
+        }
+
+        if (nE && zE >= zM) {
+          var diff = Math.max(0, nE[0] * LIGHT[0] + nE[1] * LIGHT[1] + nE[2] * LIGHT[2]);
+          var b = 0.07 + 0.93 * Math.pow(diff, 0.8);
+          var x1 = nE[0] * cT + nE[1] * sT;
+          var y1 = -nE[0] * sT + nE[1] * cT;
+          var lat = Math.asin(clamp(y1, -1, 1));
+          var lon = Math.atan2(x1, nE[2]) + spin;
+          var mat;
+          if (Math.abs(lat) > 1.35) {
+            mat = 3;
+          } else {
+            var lv = landVal(lat, lon);
+            if (lv > 0.32) {
+              mat = (Math.abs(lat) < 0.55 && Math.sin(lon * 5 + lat * 3) > 0.25) ? 2 : 1;
+            } else {
+              mat = 0;
+              var rz = 2 * diff * nE[2] - LIGHT[2];
+              if (rz > 0) b += 0.55 * Math.pow(rz, 24);
+            }
+            var cloud = Math.sin(lon * 3 + lat * 6 + th * 0.35) * Math.sin(lon * 5 - lat * 3 + th * 0.2 + 2);
+            if (cloud > 0.6) { mat = 3; b *= 1.1; }
+          }
+          var lvl = clamp(Math.floor(b * 6), 0, 5);
+          cls[idx] = mat * 6 + lvl;
+          chs[idx] = RAMP[mat][lvl];
+        } else if (nM) {
+          var diffM = Math.max(0, nM[0] * LIGHT[0] + nM[1] * LIGHT[1] + nM[2] * LIGHT[2]);
+          var bm = 0.08 + 0.92 * Math.pow(diffM, 0.8);
+          var latM = Math.asin(clamp(nM[1], -1, 1));
+          var lonM = Math.atan2(nM[0], nM[2]) + th;
+          bm = clamp(bm * moonFactor(latM, lonM), 0, 1);
+          var lm = clamp(Math.floor(bm * 6), 0, 5);
+          cls[idx] = 4 * 6 + lm;
+          chs[idx] = RAMP[4][lm];
+        } else if (pathMask[idx]) {
+          cls[idx] = 6 * 6 + 3;
+          chs[idx] = '.';
+        }
+      }
+    }
+
+    for (var s = 0; s < stars.length; s++) {
+      var S = stars[s];
+      if (cls[S.idx] !== -1) continue;
+      var tw = Math.sin(T * S.sp * 2 + S.ph);
+      if (tw > 0.82) { cls[S.idx] = 7 * 6 + 5; chs[S.idx] = '*'; }
+      else if (tw > -0.2) { cls[S.idx] = 5 * 6 + 3; chs[S.idx] = '+'; }
+      else { cls[S.idx] = 5 * 6 + 1; chs[S.idx] = '.'; }
+    }
+
+    var rows = [];
+    for (var r = 0; r < ROWS; r++) {
+      var out = '', run = -2, buf = '';
+      for (var c = 0; c < cols; c++) {
+        var k = r * cols + c;
+        var cc = cls[k];
+        if (cc !== run) {
+          if (run >= 0) out += '<span class="c' + run + '">' + buf + '</span>'; else out += buf;
+          buf = '';
+          run = cc;
+        }
+        buf += cc === -1 ? ' ' : chs[k];
+      }
+      if (run >= 0) out += '<span class="c' + run + '">' + buf + '</span>'; else out += buf;
+      rows.push(out);
+    }
+    sky.innerHTML = rows.join('\n');
+
+    /* readout: Moon seen from Earth against the Sun direction */
+    var m = norm([mx - ex, my - ey, mz - ez]);
+    var lit = (1 - (m[0] * LIGHT[0] + m[1] * LIGHT[1] + m[2] * LIGHT[2])) / 2;
+    var name = lit < 0.03 ? 'New moon' : lit < 0.45 ? 'Crescent' : lit < 0.55 ? 'Quarter' : lit < 0.97 ? 'Gibbous' : 'Full moon';
+    var day = ((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2) * 29.5;
+    var litTxt = Math.round(lit * 100) + '%';
+    var dayTxt = day.toFixed(1) + ' / 29.5';
+    if (name !== lastPhase) { elPhase.textContent = name; lastPhase = name; }
+    if (litTxt !== lastLit) { elLit.textContent = litTxt; lastLit = litTxt; }
+    if (dayTxt !== lastDay) { elDay.textContent = dayTxt; lastDay = dayTxt; }
+  }
+
+  /* ---------- animation loop and controls ---------- */
+  var T = 0.6, speed = 1, playing = true;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) playing = false;
+
+  function syncButton() { playBtn.textContent = playing ? 'Pause' : 'Play'; }
+  playBtn.addEventListener('click', function () { playing = !playing; syncButton(); });
+  speedEl.addEventListener('input', function () {
+    speed = parseFloat(speedEl.value);
+    speedOut.textContent = speed.toFixed(1) + 'x';
+  });
+
+  var last = performance.now(), lastR = 0;
+  function tick(now) {
+    var dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (playing && now - lastR > 33) {
+      T += dt * 0.45 * speed * (now - lastR > 100 ? 1 : 1);
+      render(T);
+      lastR = now;
+    } else if (!playing) {
+      lastR = now;
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function refit() { fit(); render(T); }
+  if (window.ResizeObserver) new ResizeObserver(refit).observe(stage); else window.addEventListener('resize', refit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+
+  syncButton();
+  fit();
+  render(T);
+  requestAnimationFrame(tick);
+})();
+</script>
+
+</body>
+</html>

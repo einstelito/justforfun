@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0}</style>
+<title>Chess openings atlas</title>
+<meta name="claude:search" content="An interactive chess opening explorer with ten famous openings: Ruy Lopez, Italian Game, Sicilian Najdorf, French, Caro-Kann, Queen's Gambit Declined, King's Indian, English, Scandinavian and London System. Pick an opening and step through its first moves on a drawn board with arrows, move list and short explanations. Looks like a clean blue-grey analysis board; also called a chess opening trainer or repertoire viewer.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout concept: a left rail of opening cards with miniature boards, and a main analysis board with controls, move list and notes beside it. */
+:root {
+  --bg: #eef1f5;
+  --panel: #ffffff;
+  --fg: #17202b;
+  --muted: #566475;
+  --line: #d3dbe5;
+  --accent: #2a64a8;
+  --accent-ink: #ffffff;
+  --hl: #f2b01e;
+  --arrow: #d28a00;
+  --sq-l: #dde4ec;
+  --sq-d: #7b95b2;
+  --coord-l: #7b95b2;
+  --coord-d: #dde4ec;
+  --w-fill: #ffffff;
+  --w-stroke: #18212c;
+  --b-fill: #18212c;
+  --b-stroke: #f1f4f8;
+  --font-head: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e141c; --panel: #161e29; --fg: #e7ecf3; --muted: #9aa8b9; --line: #273445;
+    --accent: #7db4ee; --accent-ink: #0e141c; --arrow: #f2b01e;
+    --sq-l: #b4c0cf; --sq-d: #4d6a89; --coord-l: #4d6a89; --coord-d: #b4c0cf;
+    --b-stroke: #e9eef5;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e141c; --panel: #161e29; --fg: #e7ecf3; --muted: #9aa8b9; --line: #273445;
+  --accent: #7db4ee; --accent-ink: #0e141c; --arrow: #f2b01e;
+  --sq-l: #b4c0cf; --sq-d: #4d6a89; --coord-l: #4d6a89; --coord-d: #b4c0cf;
+  --b-stroke: #e9eef5;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1240px; margin: 0 auto; }
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; margin: 0; }
+p { margin: 0; }
+button { font: inherit; color: inherit; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.top { display: grid; gap: 8px; margin-bottom: 24px; max-width: 720px; }
+.kicker { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.top h1 { font-size: clamp(1.7rem, 4.4vw, 2.6rem); line-height: 1.1; font-weight: 700; }
+.lede { color: var(--muted); max-width: 60ch; }
+
+.layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 24px; align-items: start; }
+
+/* opening picker */
+.picker { display: grid; gap: 8px; min-width: 0; }
+.card {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center;
+  text-align: left; padding: 8px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; cursor: pointer;
+}
+.card:hover { border-color: var(--accent); }
+.card[aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.card svg { width: 64px; height: 64px; display: block; border-radius: 4px; }
+.card .nm { font-family: var(--font-head); font-weight: 700; font-size: 15px; line-height: 1.2; }
+.card .mv { font-family: var(--font-mono); font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+
+/* viewer */
+.viewer { min-width: 0; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.board-col, .info-col { min-width: 0; display: grid; gap: 14px; align-content: start; }
+.head { display: grid; gap: 6px; }
+.head h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); line-height: 1.15; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 12px; font-weight: 500; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--panel); }
+.chip.mono { font-family: var(--font-mono); color: var(--fg); }
+
+.board { width: 100%; max-width: 560px; aspect-ratio: 1; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: var(--sq-d); }
+.board svg, .card svg { display: block; width: 100%; height: 100%; }
+.sq-l { fill: var(--sq-l); }
+.sq-d { fill: var(--sq-d); }
+.hl { fill: var(--hl); opacity: .55; }
+.arrow { fill: var(--arrow); stroke: var(--arrow); opacity: .85; }
+.arrow-line { stroke: var(--arrow); opacity: .85; fill: none; }
+.co-l { fill: var(--coord-l); font: 600 20px var(--font-body); }
+.co-d { fill: var(--coord-d); font: 600 20px var(--font-body); }
+.pc {
+  font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", "Arial Unicode MS", sans-serif;
+  font-size: 86px; text-anchor: middle; paint-order: stroke; stroke-linejoin: round; stroke-width: 4px;
+}
+.pc.w { fill: var(--w-fill); stroke: var(--w-stroke); }
+.pc.b { fill: var(--b-fill); stroke: var(--b-stroke); stroke-width: 2.5px; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 8px; max-width: 560px; }
+.btn {
+  min-height: 44px; padding: 0 14px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; cursor: pointer; font-weight: 500; flex: 1 1 auto;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:disabled { opacity: .4; cursor: default; border-color: var(--line); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+
+.caption { max-width: 560px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 4px; }
+.caption .step { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+.caption .mv { font-family: var(--font-head); font-weight: 700; font-size: 20px; }
+.caption .tx { max-width: 60ch; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 10px; }
+.panel h3 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.movelist { display: grid; gap: 4px; }
+.row { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; align-items: center; }
+.row .num { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+.row button {
+  min-height: 40px; text-align: left; padding: 0 12px; background: transparent; border: 1px solid var(--line);
+  border-radius: 6px; cursor: pointer; font-family: var(--font-mono); font-size: 15px;
+}
+.row button:hover { border-color: var(--accent); }
+.row button[aria-current="step"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.row button.empty { visibility: hidden; }
+
+.plan { display: grid; gap: 2px; }
+.plan b { font-family: var(--font-head); font-size: 14px; }
+.plan span { color: var(--muted); max-width: 60ch; }
+.idea { max-width: 60ch; }
+
+@media (min-width: 1000px) {
+  .stage { grid-template-columns: minmax(0, 560px) minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .picker {
+    display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; gap: 8px;
+  }
+  .card { flex: 0 0 210px; scroll-snap-align: start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card, .btn, .row button { transition: border-color .15s, background-color .15s; }
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <p class="kicker">Opening explorer</p>
+    <h1>Ten chess openings worth knowing</h1>
+    <p class="lede">Pick an opening, then step through its first moves on the board. Use the buttons or the left and right arrow keys.</p>
+  </header>
+  <div class="layout">
+    <nav class="picker" id="picker" aria-label="Choose an opening"></nav>
+    <main class="viewer">
+      <div class="stage">
+        <div class="board-col">
+          <div class="head">
+            <h2 id="oname"></h2>
+            <div class="chips" id="ochips"></div>
+          </div>
+          <div class="board" id="board" role="img" aria-label="Chess board"></div>
+          <div class="controls">
+            <button class="btn" id="bStart" type="button">Start</button>
+            <button class="btn" id="bBack" type="button">Back</button>
+            <button class="btn primary" id="bNext" type="button">Next move</button>
+            <button class="btn" id="bEnd" type="button">End</button>
+            <button class="btn" id="bPlay" type="button">Autoplay</button>
+          </div>
+          <div class="caption" id="caption" aria-live="polite"></div>
+        </div>
+        <div class="info-col">
+          <section class="panel">
+            <h3>Moves</h3>
+            <div class="movelist" id="moves"></div>
+          </section>
+          <section class="panel">
+            <h3>The idea</h3>
+            <p class="idea" id="oidea"></p>
+            <div class="plan"><b>White's plan</b><span id="owhite"></span></div>
+            <div class="plan"><b>Black's plan</b><span id="oblack"></span></div>
+            <div class="plan"><b>Good to know</b><span id="ofact"></span></div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+/*DATA*/
+const FILES = "abcdefgh";
+const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+const OPENINGS = [
+  {
+    id: "ruy-lopez", name: "Ruy Lopez", alt: "Spanish Game", eco: "C60-C99", first: "1.e4", style: "Classical",
+    moves: "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7",
+    san: "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7",
+    idea: "White pressures the knight that defends the e5 pawn, aiming for a lasting edge in the center.",
+    white: "Castle, play Re1 and c3, then build a pawn center with d4.",
+    black: "Finish development with ...Be7 and ...O-O, then challenge the center with ...b5 and ...d6.",
+    fact: "One of the oldest openings, named after the 16th-century Spanish priest Ruy L\u00f3pez de Segura.",
+    notes: [
+      "White takes the center and opens lines for the queen and bishop.",
+      "Black copies the idea and claims the same central space.",
+      "The knight develops and attacks the e5 pawn.",
+      "Black defends e5 and develops a piece at the same time.",
+      "The Spanish bishop eyes the knight that guards e5.",
+      "Black asks the bishop to decide where it wants to go.",
+      "The bishop retreats but keeps the pressure on.",
+      "Black develops and attacks the e4 pawn.",
+      "White castles and moves the king to safety.",
+      "Black strengthens the position and gets ready to castle too."
+    ]
+  },
+  {
+    id: "italian-game", name: "Italian Game", alt: "Giuoco Piano", eco: "C50-C54", first: "1.e4", style: "Classical",
+    moves: "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d4 e5d4",
+    san: "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4",
+    idea: "Both sides develop fast toward the center, with bishops aimed at the weak f2 and f7 squares.",
+    white: "Play c3 and d4 to build a big pawn center.",
+    black: "Answer with ...Nf6 and ...d5 to free the position, or trade pieces in the center.",
+    fact: "Giuoco Piano means \"quiet game\" in Italian, although the positions can get sharp.",
+    notes: [
+      "White opens with the king's pawn and takes central space.",
+      "Black answers symmetrically.",
+      "The knight comes out and attacks e5.",
+      "Black defends e5 with a developing move.",
+      "The bishop aims straight at f7, Black's weakest square.",
+      "Black's bishop mirrors it and eyes f2.",
+      "White prepares d4 to build a strong center.",
+      "Black develops and attacks the e4 pawn.",
+      "White strikes in the center, attacking the e5 pawn.",
+      "Black captures, opening the position for active play."
+    ]
+  },
+  {
+    id: "sicilian-najdorf", name: "Sicilian Najdorf", alt: "Open Sicilian", eco: "B90-B99", first: "1.e4", style: "Sharp",
+    moves: "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6",
+    san: "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6",
+    idea: "Black fights for the center from the side, trading a wing pawn for White's d-pawn and getting active counterplay.",
+    white: "Attack on the kingside with moves like Be3, f3 and Qd2, often castling long.",
+    black: "Play ...e5 or ...e6 and ...b5, using the a6 pawn to stop White's knight from landing on b5.",
+    fact: "The Najdorf was a favorite of Bobby Fischer and Garry Kasparov.",
+    notes: [
+      "White takes the center.",
+      "The Sicilian: Black fights for d4 from the flank and avoids a mirror game.",
+      "The knight develops and prepares d4.",
+      "Black supports the e5 square and prepares to develop.",
+      "White opens the center, offering to trade the d-pawn.",
+      "Black captures, swapping a wing pawn for a center pawn.",
+      "The knight recaptures and lands on a strong central square.",
+      "Black develops and attacks the e4 pawn.",
+      "White defends e4 and adds another piece to the fight.",
+      "The Najdorf move: it takes b5 away from White and prepares ...e5 or ...b5."
+    ]
+  },
+  {
+    id: "french-defense", name: "French Defense", alt: "Winawer and Classical lines", eco: "C00-C19", first: "1.e4", style: "Solid",
+    moves: "e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7",
+    san: "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7",
+    idea: "Black builds a sturdy pawn chain with ...e6 and ...d5, accepting a cramped light-squared bishop in return for a solid position.",
+    white: "Gain space with e5 and aim for a kingside attack, or keep tension with Nc3.",
+    black: "Hit the pawn chain with ...c5 and ...f6, and find a good square for the c8 bishop.",
+    fact: "The locked pawn chains on e5/d4 and e6/d5 give French positions their unmistakable shape.",
+    notes: [
+      "White takes the center.",
+      "Black prepares ...d5 with a solid pawn on e6.",
+      "White grabs more central space.",
+      "Black strikes at the e4 pawn at once.",
+      "The knight defends e4 and keeps the tension.",
+      "Black develops and attacks e4 again.",
+      "The bishop pins the f6 knight against the queen.",
+      "Black breaks the pin and prepares to castle.",
+      "White pushes e5, gaining space and attacking the knight.",
+      "The knight retreats, leaving a cramped but sturdy structure."
+    ]
+  },
+  {
+    id: "caro-kann", name: "Caro-Kann Defense", alt: "Classical Variation", eco: "B10-B19", first: "1.e4", style: "Solid",
+    moves: "e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5 e4g3 f5g6",
+    san: "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6",
+    idea: "Black supports d5 with a pawn, trades it off, and develops the light-squared bishop before closing the position with ...e6.",
+    white: "Use the extra central space and develop with Nf3, Bd3 and castling.",
+    black: "Complete development, castle, and challenge the center with ...c5.",
+    fact: "Prized for a pawn structure without weaknesses; Capablanca and Karpov both played it.",
+    notes: [
+      "White takes the center.",
+      "Black prepares ...d5 without blocking the c8 bishop.",
+      "White builds the classical pawn center.",
+      "Black challenges the center right away.",
+      "White defends e4 and develops a piece.",
+      "Black captures the e4 pawn, opening the file.",
+      "The knight recaptures and stands in the center.",
+      "Black's bishop gets out before ...e6 closes the chain.",
+      "White attacks the bishop with the knight.",
+      "The bishop retreats to a safe diagonal."
+    ]
+  },
+  {
+    id: "queens-gambit", name: "Queen's Gambit Declined", alt: "Orthodox Defense", eco: "D30-D69", first: "1.d4", style: "Classical",
+    moves: "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 e8g8",
+    san: "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O",
+    idea: "White offers a pawn to pull Black's d-pawn away from the center. Here Black declines and keeps a firm hold on d5.",
+    white: "Pin with Bg5, then play e3 and Nf3 while c4 keeps up the pressure on d5.",
+    black: "Support d5, castle, and break free with ...c5 or ...c6 at the right moment.",
+    fact: "It is not a true gambit: if Black takes on c4, White can win the pawn back.",
+    notes: [
+      "White starts with the queen's pawn and controls the center.",
+      "Black stakes a claim in the center.",
+      "The gambit: White attacks d5 with a flank pawn.",
+      "Black supports d5 and declines the offer.",
+      "The knight develops and adds pressure on d5.",
+      "Black develops and defends d5 once more.",
+      "The bishop pins the knight against the queen.",
+      "Black unpins and prepares to castle.",
+      "White opens the bishop's diagonal and supports d4.",
+      "Black castles to safety."
+    ]
+  },
+  {
+    id: "kings-indian", name: "King's Indian Defense", alt: "Classical Variation", eco: "E60-E99", first: "1.d4", style: "Sharp",
+    moves: "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8",
+    san: "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O",
+    idea: "Black lets White build a big pawn center, then attacks it with pieces and pawn breaks such as ...e5 or ...c5.",
+    white: "Develop with Be2, castle, keep the center and expand on the queenside.",
+    black: "Play ...e5 and ...Nc6 or ...Nbd7, then attack the kingside with ...f5.",
+    fact: "A hypermodern setup favored by attacking players such as Fischer and Kasparov.",
+    notes: [
+      "White takes space with the queen's pawn.",
+      "Black develops a knight and eyes e4.",
+      "White adds a second central pawn.",
+      "Black prepares to fianchetto the bishop.",
+      "White develops a piece toward the center.",
+      "The bishop aims down the long diagonal at White's center.",
+      "White builds the full pawn center on c4, d4 and e4.",
+      "Black supports a future ...e5 break.",
+      "White develops and guards the e4 pawn.",
+      "Black castles, ready to attack the big center."
+    ]
+  },
+  {
+    id: "english-opening", name: "English Opening", alt: "Symmetrical and Reversed Sicilian", eco: "A10-A39", first: "1.c4", style: "Flexible",
+    moves: "c2c4 e7e5 b1c3 g8f6 g1f3 b8c6 g2g3 d7d5 c4d5 f6d5",
+    san: "c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5",
+    idea: "White starts with a flank pawn that watches d5, and fights for the center from the side.",
+    white: "Play g3, Bg2 and castle, using the long diagonal and the pressure on d5.",
+    black: "Take space with ...d5 as here, or go for a solid setup with ...Bb4.",
+    fact: "Named after Howard Staunton, who played 1.c4 in his 1843 match against Saint-Amant.",
+    notes: [
+      "White controls d5 from the wing.",
+      "Black takes the center. It is a Sicilian with the colors reversed.",
+      "The knight adds control of d5.",
+      "Black develops and watches the e4 square.",
+      "White develops and attacks the e5 pawn.",
+      "Black defends e5.",
+      "White prepares to fianchetto, eyeing d5 and the long diagonal.",
+      "Black strikes at c4 with a central pawn.",
+      "White captures the pawn, removing Black's center pawn.",
+      "Black recaptures and puts the knight in the center."
+    ]
+  },
+  {
+    id: "scandinavian", name: "Scandinavian Defense", alt: "Center Counter", eco: "B01", first: "1.e4", style: "Direct",
+    moves: "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6 g1f3 c7c6",
+    san: "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6",
+    idea: "Black challenges e4 on the very first move, trading pawns and getting the queen out early.",
+    white: "Develop with tempo against the queen and use the lead in development.",
+    black: "Keep the pieces safe and develop with ...Nf6, ...c6 and ...Bf5.",
+    fact: "One of the oldest recorded openings, and easy to learn because Black's plan is so clear.",
+    notes: [
+      "White takes the center.",
+      "Black immediately challenges the e4 pawn.",
+      "White captures the pawn.",
+      "Black recaptures with the queen, bringing it out early.",
+      "White develops with a move that attacks the queen.",
+      "The queen retreats to a safe, active square.",
+      "White builds a strong center and keeps developing.",
+      "Black develops a knight toward the center.",
+      "White brings out the second knight.",
+      "Black prepares ...Bf5 and gives the queen a retreat on c7."
+    ]
+  },
+  {
+    id: "london-system", name: "London System", alt: "Queen's pawn setup", eco: "D02", first: "1.d4", style: "Easy to learn",
+    moves: "d2d4 d7d5 c1f4 g8f6 e2e3 c7c5 c2c3 b8c6 b1d2 e7e6",
+    san: "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6",
+    idea: "White plays nearly the same setup against many replies: d4, Nf3, Bf4, e3, c3, Bd3 and Nbd2.",
+    white: "Finish with Nf3 and Bd3, castle, then strike with e4 or Ne5.",
+    black: "Challenge the center with ...c5 and ...Nc6, develop and castle.",
+    fact: "Club players love it because the setup stays familiar, and strong players use it too.",
+    notes: [
+      "White takes space in the center.",
+      "Black copies and claims the center.",
+      "White develops the bishop before closing the pawn chain.",
+      "Black develops and adds control of e4.",
+      "A solid pawn supports d4 and opens the f1 bishop.",
+      "Black strikes at White's center from the side.",
+      "White supports d4 and keeps the structure compact.",
+      "Black develops and puts pressure on d4.",
+      "The knight comes out without blocking the c-pawn.",
+      "Black solidifies the center and opens the bishop."
+    ]
+  }
+];
+
+function parseBoard(fen) {
+  return fen.split("/").map(function (row) {
+    var out = [];
+    for (var ch of row) {
+      if (/\d/.test(ch)) { for (var i = 0; i < +ch; i++) out.push(null); } else out.push(ch);
+    }
+    return out;
+  });
+}
+function sqOf(name) { return { f: FILES.indexOf(name[0]), r: 8 - parseInt(name[1], 10) }; }
+function applyMove(board, mv) {
+  var b = board.map(function (r) { return r.slice(); });
+  var from = sqOf(mv.slice(0, 2)), to = sqOf(mv.slice(2, 4));
+  var piece = b[from.r][from.f];
+  if (!piece) throw new Error("No piece on " + mv.slice(0, 2));
+  var isKing = piece.toLowerCase() === "k";
+  var isPawn = piece.toLowerCase() === "p";
+  if (isKing && Math.abs(to.f - from.f) === 2) {
+    var rookFrom = to.f > from.f ? 7 : 0, rookTo = to.f > from.f ? to.f - 1 : to.f + 1;
+    b[from.r][rookTo] = b[from.r][rookFrom];
+    b[from.r][rookFrom] = null;
+  }
+  if (isPawn && from.f !== to.f && !b[to.r][to.f]) b[from.r][to.f] = null;
+  b[to.r][to.f] = piece;
+  b[from.r][from.f] = null;
+  return b;
+}
+function buildPositions(op) {
+  var list = [parseBoard(START)];
+  op.moves.split(" ").forEach(function (m) { list.push(applyMove(list[list.length - 1], m)); });
+  return list;
+}
+/*END*/
+
+var GLYPH = { k: "\u265A", q: "\u265B", r: "\u265C", b: "\u265D", n: "\u265E", p: "\u265F" };
+
+function boardSVG(board, opts) {
+  opts = opts || {};
+  var s = "";
+  var r, f, x, y;
+  for (r = 0; r < 8; r++) {
+    for (f = 0; f < 8; f++) {
+      x = f * 100; y = r * 100;
+      var light = (r + f) % 2 === 0;
+      s += '<rect x="' + x + '" y="' + y + '" width="100" height="100" class="' + (light ? "sq-l" : "sq-d") + '"/>';
+    }
+  }
+  if (opts.coords) {
+    for (r = 0; r < 8; r++) {
+      var lightL = (r + 0) % 2 === 0;
+      s += '<text x="6" y="' + (r * 100 + 24) + '" class="' + (lightL ? "co-l" : "co-d") + '">' + (8 - r) + "</text>";
+    }
+    for (f = 0; f < 8; f++) {
+      var lightB = (7 + f) % 2 === 0;
+      s += '<text x="' + (f * 100 + 94) + '" y="' + 792 + '" text-anchor="end" class="' + (lightB ? "co-l" : "co-d") + '">' + FILES[f] + "</text>";
+    }
+  }
+  if (opts.from && opts.to) {
+    [opts.from, opts.to].forEach(function (p) {
+      s += '<rect x="' + (p.f * 100) + '" y="' + (p.r * 100) + '" width="100" height="100" class="hl"/>';
+    });
+  }
+  for (r = 0; r < 8; r++) {
+    for (f = 0; f < 8; f++) {
+      var p = board[r][f];
+      if (!p) continue;
+      var white = p === p.toUpperCase();
+      s += '<text class="pc ' + (white ? "w" : "b") + '" x="' + (f * 100 + 50) + '" y="' + (r * 100 + 78) + '">' + GLYPH[p.toLowerCase()] + "\uFE0E</text>";
+    }
+  }
+  if (opts.from && opts.to) {
+    var fx = opts.from.f * 100 + 50, fy = opts.from.r * 100 + 50, tx = opts.to.f * 100 + 50, ty = opts.to.r * 100 + 50;
+    var dx = tx - fx, dy = ty - fy, len = Math.sqrt(dx * dx + dy * dy), ux = dx / len, uy = dy / len;
+    var tipX = tx - ux * 14, tipY = ty - uy * 14, baseX = tipX - ux * 34, baseY = tipY - uy * 34;
+    var sx = fx + ux * 26, sy = fy + uy * 26, px = -uy * 20, py = ux * 20;
+    s += '<line class="arrow-line" x1="' + sx + '" y1="' + sy + '" x2="' + baseX + '" y2="' + baseY + '" stroke-width="12" stroke-linecap="round"/>';
+    s += '<polygon class="arrow" stroke-width="2" stroke-linejoin="round" points="' + tipX + "," + tipY + " " + (baseX + px) + "," + (baseY + py) + " " + (baseX - px) + "," + (baseY - py) + '"/>';
+  }
+  return '<svg viewBox="0 0 800 800" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' + s + "</svg>";
+}
+
+var state = { op: 0, ply: 0, timer: null };
+var cache = OPENINGS.map(buildPositions);
+var $ = function (id) { return document.getElementById(id); };
+
+function sanLabel(op, i) {
+  var move = Math.floor(i / 2) + 1;
+  return (i % 2 === 0 ? move + ". " : move + "... ") + op.san.split(" ")[i];
+}
+
+function buildPicker() {
+  $("picker").innerHTML = OPENINGS.map(function (op, i) {
+    var pos = cache[i][cache[i].length - 1];
+    var preview = op.san.split(" ").slice(0, 4).map(function (m, k) { return (k % 2 === 0 ? (k / 2 + 1) + "." : "") + m; }).join(" ");
+    return '<button type="button" class="card" data-i="' + i + '">' + boardSVG(pos, { coords: false }) +
+      '<span><span class="nm">' + op.name + '</span><span class="mv" style="display:block">' + preview + "</span></span></button>";
+  }).join("");
+  $("picker").addEventListener("click", function (e) {
+    var b = e.target.closest(".card");
+    if (b) selectOpening(+b.dataset.i, true);
+  });
+}
+
+function buildMoveList(op) {
+  var sans = op.san.split(" "), html = "";
+  for (var m = 0; m < sans.length; m += 2) {
+    html += '<div class="row"><span class="num">' + (m / 2 + 1) + '.</span>' +
+      '<button type="button" data-ply="' + (m + 1) + '">' + sans[m] + "</button>" +
+      (sans[m + 1] ? '<button type="button" data-ply="' + (m + 2) + '">' + sans[m + 1] + "</button>" : '<button class="empty" tabindex="-1" aria-hidden="true"></button>') +
+      "</div>";
+  }
+  $("moves").innerHTML = html;
+}
+
+function render() {
+  var op = OPENINGS[state.op], ply = state.ply, total = op.moves.split(" ").length;
+  var pos = cache[state.op][ply], from = null, to = null;
+  if (ply > 0) {
+    var mv = op.moves.split(" ")[ply - 1];
+    from = sqOf(mv.slice(0, 2)); to = sqOf(mv.slice(2, 4));
+  }
+  $("board").innerHTML = boardSVG(pos, { coords: true, from: from, to: to });
+  $("board").setAttribute("aria-label", op.name + " board after " + (ply === 0 ? "no moves" : sanLabel(op, ply - 1)));
+  var cap = '<span class="step">' + (ply === 0 ? "Starting position" : "Step " + ply + " of " + total) + "</span>";
+  if (ply === 0) {
+    cap += '<span class="mv">White to move</span><span class="tx">Press Next move to play ' + op.first + ".</span>";
+  } else {
+    cap += '<span class="mv">' + (ply % 2 === 1 ? "White" : "Black") + " plays " + sanLabel(op, ply - 1) + '</span><span class="tx">' + op.notes[ply - 1] + "</span>";
+  }
+  $("caption").innerHTML = cap;
+  Array.prototype.forEach.call($("moves").querySelectorAll("button[data-ply]"), function (b) {
+    if (+b.dataset.ply === ply) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+  $("bStart").disabled = ply === 0;
+  $("bBack").disabled = ply === 0;
+  $("bNext").disabled = ply === total;
+  $("bEnd").disabled = ply === total;
+}
+
+function stopPlay() {
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  $("bPlay").textContent = "Autoplay";
+}
+function go(ply) {
+  var total = OPENINGS[state.op].moves.split(" ").length;
+  state.ply = Math.max(0, Math.min(total, ply));
+  render();
+}
+function selectOpening(i, updateHash) {
+  stopPlay();
+  state.op = i; state.ply = 0;
+  var op = OPENINGS[i];
+  $("oname").textContent = op.name;
+  $("ochips").innerHTML = '<span class="chip mono">' + op.first + '</span><span class="chip">' + op.style + '</span><span class="chip">ECO ' + op.eco + '</span><span class="chip">' + op.alt + "</span>";
+  $("oidea").textContent = op.idea;
+  $("owhite").textContent = op.white;
+  $("oblack").textContent = op.black;
+  $("ofact").textContent = op.fact;
+  Array.prototype.forEach.call($("picker").children, function (c, k) {
+    if (k === i) c.setAttribute("aria-current", "true"); else c.removeAttribute("aria-current");
+  });
+  buildMoveList(op);
+  render();
+  if (updateHash) { try { history.replaceState(null, "", "#" + op.id); } catch (e) { location.hash = op.id; } }
+}
+
+$("bStart").addEventListener("click", function () { stopPlay(); go(0); });
+$("bBack").addEventListener("click", function () { stopPlay(); go(state.ply - 1); });
+$("bNext").addEventListener("click", function () { stopPlay(); go(state.ply + 1); });
+$("bEnd").addEventListener("click", function () { stopPlay(); go(99); });
+$("bPlay").addEventListener("click", function () {
+  if (state.timer) { stopPlay(); return; }
+  var total = OPENINGS[state.op].moves.split(" ").length;
+  if (state.ply >= total) go(0);
+  $("bPlay").textContent = "Pause";
+  state.timer = setInterval(function () {
+    if (state.ply >= total) { stopPlay(); return; }
+    go(state.ply + 1);
+    if (state.ply >= total) stopPlay();
+  }, 1400);
+});
+$("moves").addEventListener("click", function (e) {
+  var b = e.target.closest("button[data-ply]");
+  if (b) { stopPlay(); go(+b.dataset.ply); }
+});
+document.addEventListener("keydown", function (e) {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === "ArrowRight") { stopPlay(); go(state.ply + 1); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") { stopPlay(); go(state.ply - 1); e.preventDefault(); }
+  else if (e.key === "Home") { stopPlay(); go(0); e.preventDefault(); }
+  else if (e.key === "End") { stopPlay(); go(99); e.preventDefault(); }
+});
+function fromHash() {
+  var id = (location.hash || "").slice(1);
+  var i = OPENINGS.findIndex(function (o) { return o.id === id; });
+  return i < 0 ? 0 : i;
+}
+window.addEventListener("hashchange", function () { selectOpening(fromHash(), false); });
+
+buildPicker();
+selectOpening(fromHash(), false);
+</script>
